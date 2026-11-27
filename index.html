@@ -1219,6 +1219,28 @@ button.profilestat.points-toggle:focus-visible{outline:2px solid var(--accent);o
 /* Version 38: distinct virtual category below the ranked difficulty tiers. */
 .difficulty-choice[data-difficulty-choice="former-top-1s"]{grid-column:1 / -1}
 </style>
+<style id="v42-level-card-glow">
+/* Match Player Database's soft inner/outer card glow without changing Laylist card layout. */
+:root{
+ --ll-level-card-edge:color-mix(in srgb,var(--text) 23%,transparent);
+ --ll-level-card-inner-glow:inset 0 1px 0 #ffffff0e,inset 0 0 15px color-mix(in srgb,var(--accent) 9%,transparent);
+}
+body.light-mode{
+ --ll-level-card-inner-glow:inset 0 1px 0 #ffffffa0,inset 0 0 15px color-mix(in srgb,var(--accent) 10%,transparent);
+}
+body .listcard{
+ border:1px solid var(--ll-level-card-edge);
+ border-radius:12px;
+ box-shadow:var(--ll-level-card-inner-glow),0 0 0 2px color-mix(in srgb,var(--accent) 12%,transparent),0 8px 24px #0000001f;
+ transition:background .17s ease,border-color .18s ease,box-shadow .18s ease;
+}
+body .listcard:is(:hover,:focus-within){
+ border-color:color-mix(in srgb,var(--accent) 38%,var(--ll-level-card-edge));
+ box-shadow:var(--ll-level-card-inner-glow),0 0 16px color-mix(in srgb,var(--accent) 23%,transparent),0 8px 24px #00000025;
+}
+body .listcard:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){body .listcard{transition:none}}
+</style>
 <body>
 <div id="app"></div><div class="toast" id="toast" role="status"></div><dialog id="record-review-dialog" class="staff-review-dialog" aria-label="Review record submission"></dialog>
 <script type="application/json" id="youtube-avatar-data">
