@@ -1241,6 +1241,19 @@ body .listcard:is(:hover,:focus-within){
 body .listcard:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){body .listcard{transition:none}}
 </style>
+<style id="roulette-reveal-animation">
+/* Reveal only newly selected roulette levels (first and subsequent). */
+@keyframes roulette-level-reveal{
+ from{opacity:0;transform:translateY(22px)}
+ to{opacity:1;transform:translateY(0)}
+}
+.roulette-level-enter{
+ animation:roulette-level-reveal 420ms cubic-bezier(.2,.75,.25,1) both;
+}
+@media (prefers-reduced-motion:reduce){
+ .roulette-level-enter{animation:none}
+}
+</style>
 <body>
 <div id="app"></div><div class="toast" id="toast" role="status"></div><dialog id="record-review-dialog" class="staff-review-dialog" aria-label="Review record submission"></dialog>
 <script type="application/json" id="youtube-avatar-data">
@@ -2004,6 +2017,7 @@ function shuffleRoulette(list){const out=list.slice();for(let i=out.length-1;i>0
 function rouletteMax(){const p=S.roulette.progression;return p.length?p[p.length-1]:0}
 function rouletteFinished(){const r=S.roulette;return !!r.levels.length&&(rouletteMax()>=100||r.progression.length>=r.levels.length)}
 function rouletteRunning(){const r=S.roulette;return r.levels.length>0&&!r.givenUp&&!rouletteFinished()}
+let rouletteRevealPending=false;
 function rouletteStart(){
  const r=S.roulette;
  if(!r.useMainList&&!r.useExtendedList){toast('Select at least one list section.');return}
@@ -2018,6 +2032,7 @@ function rouletteStart(){
  S.roulette={levels:chosen,progression:[],givenUp:false,showRemaining:false,useMainList:r.useMainList,useExtendedList:r.useExtendedList};
  saveRoulette();
  if(chosen.length<100)toast(`Started with ${chosen.length} loaded levels. ${S.loading?'The rest are still loading.':'This is the available pool.'}`);
+ rouletteRevealPending=true;
  render({keepScroll:true});
 }
 function rouletteDone(){
@@ -2027,6 +2042,7 @@ function rouletteDone(){
   toast(`Enter a whole-number percentage from ${target} to 100.`);if(input){input.setCustomValidity(`Enter a whole-number percentage from ${target} to 100`);input.reportValidity();input.setCustomValidity('')};return;
  }
  S.roulette.progression.push(achieved);S.roulette.showRemaining=false;
+ rouletteRevealPending=rouletteRunning();
  saveRoulette();render({keepScroll:true});
 }
 function rouletteGiveUp(){if(!rouletteRunning())return;S.roulette.givenUp=true;S.roulette.showRemaining=false;saveRoulette();render({keepScroll:true})}
@@ -2043,12 +2059,12 @@ async function rouletteImportFile(file){
  if(rouletteRunning()&&!window.confirm('Replace your current roulette with the imported run?'))return;
  try{let candidate=sanitizeRoulette(JSON.parse(await file.text()));if(!candidate||!candidate.levels.length)throw Error('format');S.roulette=candidate;saveRoulette();render({keepScroll:true});toast('Roulette imported successfully.')}catch{toast('Invalid roulette JSON. Use an exported run from Layout List.')}
 }
-function rouletteRow(l,i,percentage,kind='completed'){
+function rouletteRow(l,i,percentage,kind='completed',reveal=false){
  const real=S.levels.find(x=>x.path===l.path);const thumbnail=real?thumbFor(real):(safeMediaUrl(l.video)?(videoId(l.video)?'https://i.ytimg.com/vi/'+videoId(l.video)+'/hqdefault.jpg':''):'');
  const video=safeMediaUrl(l.video)||safeMediaUrl(real?.verification)||'';
  const caption=kind==='current'?`${rouletteMax()+1}% minimum`:kind==='stopped'?`Stopped at ${percentage}% target · not completed`:`${percentage}%`;
  const slug=esc(l.path);
- return `<article class="roulette-level ${kind==='current'?'roulette-level-current':kind==='stopped'?'roulette-level-stopped':''}" aria-label="${kind==='current'?'Current level':kind==='stopped'?'Stopped on level':kind==='remaining'?'Upcoming level':'Completed level'} ${esc(l.name)}">
+ return `<article class="roulette-level ${kind==='current'?'roulette-level-current':kind==='stopped'?'roulette-level-stopped':''} ${reveal?'roulette-level-enter':''}" aria-label="${kind==='current'?'Current level':kind==='stopped'?'Stopped on level':kind==='remaining'?'Upcoming level':'Completed level'} ${esc(l.name)}">
   <div class="roulette-image">${video?`<a href="${esc(video)}" target="_blank" rel="noopener noreferrer" aria-label="Watch ${esc(l.name)} verification video">${thumbnail?`<img loading="lazy" src="${esc(thumbnail)}" alt="Verification thumbnail for ${esc(l.name)}">`:'<div class="roulette-empty-thumb">▶ Watch verification</div>'}</a>`:'<div class="roulette-empty-thumb">No verification video available</div>'}</div>
   <div class="roulette-meta">
    <div class="roulette-row-top"><span>#${fmt(l.rank)} · ${kind==='current'?'Current layout':kind==='remaining'?'Upcoming':kind==='stopped'?'Final attempted layout':'Cleared'}</span>${kind==='completed'?'<span class="roulette-ok">✓ Complete</span>':kind==='stopped'?'<span class="roulette-stopped-label">✕ Gave up here</span>':''}</div>
@@ -2065,6 +2081,7 @@ function roulettePoolMatches(){let q=S.roulettePoolSearch.toLowerCase().trim();r
 function roulettePoolPanel(){const inc=S.roulettePool.included,exc=S.roulettePool.excluded;const selected=S.roulettePoolMode==='exclude'?exc:inc;return `<article class="roulette-panel roulette-pool"><h3>Customize level pool</h3><p class="roulette-hint">Required levels always appear when eligible; excluded levels never appear. The remainder is random. Exclusions take priority.</p><div class="buttonrow"><button type="button" class="ghostbutton" data-pool-mode="include" aria-pressed="${S.roulettePoolMode==='include'}">Required (${inc.length})</button><button type="button" class="ghostbutton" data-pool-mode="exclude" aria-pressed="${S.roulettePoolMode==='exclude'}">Removed (${exc.length})</button></div><label for="roulette-pool-search" class="roulette-hint">Search levels to ${S.roulettePoolMode==='include'?'guarantee':'remove'}</label><input id="roulette-pool-search" class="roulette-pool-search" type="search" placeholder="Level name or ID…" value="${esc(S.roulettePoolSearch)}"><div class="roulette-pool-options">${roulettePoolMatches().map(l=>`<button type="button" data-pool-add="${esc(l.path)}">#${fmt(l.rank)} ${esc(l.name)} <strong>${selected.includes(l.path)?'✓':S.roulettePoolMode==='exclude'?'Remove +':'Add +'}</strong></button>`).join('')||'<p style="padding:10px">No matches loaded.</p>'}</div><h3>${S.roulettePoolMode==='include'?'Guaranteed':'Removed'} levels</h3><div>${selected.length?selected.map(sl=>{const l=S.levels.find(l=>l.path===sl);return `<div class="roulette-chip"><span>${esc(l?.name||displaySlug(sl))}</span><button type="button" title="Remove from selection" data-pool-remove="${esc(sl)}">×</button></div>`}).join(''):'<p class="roulette-hint">No levels selected.</p>'}</div></article>`}
 function roulettePage(){
  const r=S.roulette,finished=rouletteFinished(),ended=r.givenUp||finished,active=rouletteRunning(),max=rouletteMax(),current=r.levels[r.progression.length];
+ const animateCurrent=rouletteRevealPending;rouletteRevealPending=false;
  const completed=r.levels.slice(0,r.progression.length).map((l,i)=>rouletteRow(l,i,r.progression[i],'completed')).join('');
  const remaining=ended&&r.showRemaining?r.levels.slice(r.progression.length+1,Math.min(r.levels.length,r.progression.length+101-max)).map((l,i)=>rouletteRow(l,i,max+i+2,'remaining')).join(''):'';
  return shell(`<div class="roulette-layout">
@@ -2078,7 +2095,7 @@ function roulettePage(){
  </aside>
  <section class="roulette-run" aria-live="polite">
   ${r.levels.length?`<div class="roulette-summary"><div><strong>${r.progression.length}</strong><small>Levels completed</small></div><div><strong>${max}%</strong><small>Highest percentage</small></div><div><strong>${active?max+1+'%':ended?'N/A':'1%'}</strong><small>Next minimum</small></div></div>
-   ${completed}${active&&current?rouletteRow(current,r.progression.length,max+1,'current'):''}${r.givenUp&&current?rouletteRow(current,r.progression.length,max+1,'stopped'):''}
+   ${completed}${active&&current?rouletteRow(current,r.progression.length,max+1,'current',animateCurrent):''}${r.givenUp&&current?rouletteRow(current,r.progression.length,max+1,'stopped'):''}
    ${ended?`<article class="roulette-panel roulette-results"><h2>Results</h2><p>Number of levels: <strong>${r.progression.length}</strong></p><p>Highest percent completed: <strong>${max}%</strong></p>${r.givenUp&&current?`<p>Stopped on: <strong>${esc(current.name)}</strong> at the <strong>${max+1}% target</strong> (not cleared).</p>`:''}<p>${finished?'Roulette completed!': 'You gave up. Run finished.'}</p>${r.givenUp&&max<99&&!r.showRemaining?'<button class="ghostbutton" data-roulette="remaining">Show remaining levels</button>':''}</article>${remaining}`:''}
   `:'<article class="roulette-panel roulette-welcome"><h2>Start a Roulette</h2><p>Select Top 100, below Top 100, or both. A random sequence of up to 100 unique layouts will be generated.</p><p>Your first minimum is <strong>1%</strong>. Enter your achieved percentage to unlock the next level.</p></article>'}
  </section></div>`);
